@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Avatar Dance Timer - อวาตาร์หน้าตาเราเอง เต้นตามกล้อง จับเวลา</title>
+<style>
+  :root{--bg:#0f1420;--card:#171e2e;--line:#27304a;--txt:#e8ecf5;--mute:#8d98b3;--ok:#22c55e;--warn:#f59e0b;--acc:#6366f1}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--txt)}
+  header{padding:14px 24px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px}
+  header h1{font-size:18px;margin:0}
+  header span{color:var(--mute);font-size:13px}
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 330px;gap:16px;padding:16px 24px;max-width:1500px;margin:0 auto}
+  @media(max-width:1100px){.layout{grid-template-columns:1fr 1fr}.side{grid-column:1/-1}}
+  @media(max-width:700px){.layout{grid-template-columns:1fr;padding:12px}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+  .card h3{margin:0 0 10px;font-size:13px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+  .stage{position:relative;width:100%;aspect-ratio:4/3;background:#000;border-radius:14px;overflow:hidden}
+  .feed{position:absolute;inset:0;transform:scaleX(-1)}
+  .feed video,.feed canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .avatarStage{position:relative;width:100%;aspect-ratio:4/3;border-radius:14px;overflow:hidden;
+    background:radial-gradient(circle at 50% 35%,#3b4a7a 0%,#1d2540 70%);border:1px solid var(--line)}
+  .avatarStage canvas{position:absolute;inset:0;width:100%;height:100%}
+  .hud{position:absolute;left:10px;top:10px;display:flex;gap:8px;flex-wrap:wrap;z-index:2}
+  .chip{background:#000a;border:1px solid #fff2;padding:5px 10px;border-radius:999px;font-size:13px;color:#fff}
+  .chip.on{background:#22c55ecc;border-color:#22c55e}
+  .timerBox{position:absolute;left:10px;right:10px;bottom:10px;z-index:2;background:#000b;border:1px solid #fff3;border-radius:10px;
+    padding:8px 12px;text-align:center;color:#fff}
+  .timerBox .t{font-size:30px;font-weight:800;letter-spacing:.05em;font-variant-numeric:tabular-nums}
+  .timerBox .w{font-size:14px;color:#ffd866}
+  .stat{display:flex;justify-content:space-between;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+  .stat:last-of-type{border:0}
+  .stat b{font-size:16px}
+  .bar{height:10px;background:#0f1526;border-radius:99px;overflow:hidden;margin-top:6px}
+  .bar>i{display:block;height:100%;width:0;background:var(--warn);transition:width .12s}
+  label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
+  input[type=range]{width:100%}
+  button,.btn{display:block;text-align:center;background:var(--acc);color:#fff;border:0;border-radius:10px;padding:11px 14px;font-size:15px;font-weight:600;cursor:pointer;width:100%}
+  button:hover,.btn:hover{filter:brightness(1.1)} button:disabled{opacity:.4;cursor:not-allowed}
+  button.sec,.btn.sec{background:#2a3350;margin-top:8px}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;font-size:13px;color:var(--mute)}
+  .small{font-size:12px;color:var(--mute)}
+  ul{list-style:none;margin:0;padding:0;font-size:13px;max-height:150px;overflow:auto}
+  li{padding:4px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:8px}
+  canvas#spark{width:100%;height:60px;background:#0f1526;border-radius:8px}
+  #status{font-size:13px;color:var(--mute);margin-top:8px;min-height:18px}
+  .side{display:flex;flex-direction:column;gap:12px}
+  .wide{grid-column:1/3}
+  @media(max-width:700px){.wide{grid-column:1}}
+</style>
+</head>
+<body>
+<header>
+  <h1>My Avatar Dance Timer</h1>
+  <span>กล้องจับท่าทาง &middot; อวาตาร์หน้าตาเราเองเต้นตาม &middot; จับเวลาที่เต้น</span>
+</header>
+
+<div class="layout">
+  <!-- กล้อง -->
+  <div>
+    <div class="stage" id="stage">
+      <div class="feed">
+        <video id="video" autoplay playsinline muted></video>
+        <canvas id="overlay"></canvas>
+      </div>
+      <div class="hud"><div class="chip" id="clock">--:--:--</div></div>
+    </div>
+    <div id="status">กด "เปิดกล้อง" เพื่อเริ่มต้น</div>
+  </div>
+
+  <!-- อวาตาร์ -->
+  <div>
+    <div class="avatarStage" id="avatarStage">
+      <canvas id="avatarCv"></canvas>
+      <div class="hud"><div class="chip" id="danceChip">ยังไม่เต้น</div></div>
+      <div class="timerBox">
+        <div class="t" id="bigTime">00:00</div>
+        <div class="w" id="bigWords">เต้นมาแล้ว 0 นาที 0 วินาที</div>
+      </div>
+    </div>
+    <div class="small" style="margin-top:8px">อวาตาร์ใช้หน้าและลายเสื้อจากรูปของคุณ แล้วขยับแขน-ขา-หัวตามกล้อง</div>
+  </div>
+
+  <!-- ด้านข้าง -->
+  <div class="side">
+    <div class="card">
+      <h3>ควบคุม</h3>
+      <button id="camBtn">เปิดกล้อง</button>
+      <button id="resetBtn" class="sec" disabled>รีเซ็ตเวลา</button>
+      <button id="saveBtn" class="sec" disabled>บันทึกผลการเต้น</button>
+      <label>ความไวในการจับการเต้น: <b id="thrVal">0.35</b> <span class="small">(น้อย = ไวขึ้น)</span></label>
+      <input type="range" id="thr" min="0.10" max="1.50" step="0.05" value="0.35">
+    </div>
+
+    <div class="card">
+      <h3>อวาตาร์ของฉัน</h3>
+      <label class="btn" for="photoIn" style="margin:0">อัปโหลดรูปของฉัน</label>
+      <input type="file" id="photoIn" accept="image/*" hidden>
+      <button id="snapBtn" class="sec" disabled>ถ่ายรูปจากกล้องตอนนี้</button>
+      <div class="small" style="margin-top:6px">ใช้รูปที่เห็นหน้าและเสื้อชัดๆ หันหน้าตรงจะดีที่สุด</div>
+      <div class="row"><span>สีกางเกง</span><input type="color" id="pantsCol" value="#2d3748"></div>
+      <div class="row"><span>ใช้ลายบนเสื้อจากรูป</span><input type="checkbox" id="useShirt" checked></div>
+    </div>
+
+    <div class="card">
+      <h3>สถิติการเต้น</h3>
+      <div class="stat"><span>เวลาเต้นรวม</span><b id="sTotal">0 นาที 0 วินาที</b></div>
+      <div class="stat"><span>เต้นต่อเนื่องรอบนี้</span><b id="sStreak">0 วินาที</b></div>
+      <div class="stat"><span>เต้นต่อเนื่องนานสุด</span><b id="sBest">0 วินาที</b></div>
+      <div class="stat"><span>จำนวนรอบที่เต้น</span><b id="sRounds">0</b></div>
+      <div class="stat"><span>ระดับการเคลื่อนไหว</span><b id="sEnergy">0.00</b></div>
+      <div class="bar"><i id="energyBar"></i></div>
+    </div>
+
+    <div class="card">
+      <h3>ประวัติการเต้น</h3>
+      <ul id="history"></ul>
+    </div>
+  </div>
+
+  <div class="card wide">
+    <h3>กราฟระดับการเคลื่อนไหว (ส้ม = พลังงาน, เส้นเทา = เกณฑ์เริ่มนับเต้น)</h3>
+    <canvas id="spark" width="1000" height="60"></canvas>
+  </div>
+</div>
+
+<script type="module">
+import { PoseLandmarker, FaceDetector, FilesetResolver, DrawingUtils }
+  from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+const $ = id => document.getElementById(id);
+const clamp = (v,a,b)=>Math.min(b,Math.max(a,v));
+const pad = n => String(n).padStart(2,"0");
+const fmtMS = s => `${pad(Math.floor(s/60))}:${pad(Math.floor(s%60))}`;
+const fmtWords = s => `${Math.floor(s/60)} นาที ${Math.floor(s%60)} วินาที`;
+const setStatus = t => $("status").textContent = t;
+
+/* =====================================================
+   MediaPipe: โหลดครั้งเดียวใช้ร่วมกัน
+   ===================================================== */
+const WASM="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
+let fsP=null; const getFS=()=>fsP||(fsP=FilesetResolver.forVisionTasks(WASM));
+let fdP=null;
+const getDetector=()=>fdP||(fdP=getFS().then(fs=>FaceDetector.createFromOptions(fs,{
+  baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite"},
+  runningMode:"IMAGE"})));
+
+/* =====================================================
+   สร้างอวาตาร์จากรูปของผู้ใช้
+   ===================================================== */
+const A={ head:null, ax:0, ay:0, headM:0.29, shirt:null, skin:"#c9a083", cloth:"#202022", pants:"#2d3748", useShirt:true };
+
+function avgColor(src,x,y,r){
+  const W=src.naturalWidth||src.width, H=src.naturalHeight||src.height;
+  x=clamp(x,r,W-r); y=clamp(y,r,H-r);
+  const c=document.createElement("canvas"); c.width=c.height=1;
+  const g=c.getContext("2d",{willReadFrequently:true});
+  g.drawImage(src,x-r,y-r,2*r,2*r,0,0,1,1);
+  const d=g.getImageData(0,0,1,1).data;
+  return `rgb(${d[0]},${d[1]},${d[2]})`;
+}
+function featherMask(g,w,h,inner){
+  g.save(); g.globalCompositeOperation="destination-in";
+  g.translate(w/2,h/2); g.scale(w/2,h/2);
+  const gr=g.createRadialGradient(0,0,inner,0,0,1);
+  gr.addColorStop(0,"rgba(0,0,0,1)"); gr.addColorStop(1,"rgba(0,0,0,0)");
+  g.fillStyle=gr; g.fillRect(-1,-1,2,2); g.restore();
+}
+async function buildAvatar(src){
+  const W=src.naturalWidth||src.width, H=src.naturalHeight||src.height;
+  let box=null;
+  try{
+    const fd=await getDetector();
+    const dets=(fd.detect(src).detections||[]).filter(d=>d.boundingBox);
+    dets.sort((a,b)=>b.boundingBox.width-a.boundingBox.width);
+    if(dets.length) box=dets[0].boundingBox;
+  }catch(e){ console.warn("face detect failed",e); }
+  const found=!!box;
+  if(!box) box={originX:W*0.3,originY:H*0.12,width:W*0.4,height:W*0.42};
+  const fw=box.width, bh=box.height, cx=box.originX+fw/2, cy=box.originY+bh/2, chinY=box.originY+bh;
+
+  // ----- หัว: ตัดหน้า+ผม แล้วเกลี่ยขอบให้นุ่ม -----
+  const hx=cx-fw, hw=fw*2, hy=box.originY-bh*0.65, hh=bh*1.87;
+  const ow=256, oh=Math.round(ow*hh/hw);
+  const hc=document.createElement("canvas"); hc.width=ow; hc.height=oh;
+  const hg=hc.getContext("2d");
+  hg.drawImage(src,hx,hy,hw,hh,0,0,ow,oh);
+  featherMask(hg,ow,oh,0.78);
+  A.head=hc; A.ax=(cx-hx)/hw*ow; A.ay=(cy-hy)/hh*oh;
+
+  // ----- สีผิว / สีเสื้อ จากรูปจริง -----
+  A.skin=avgColor(src,cx-fw*0.28,cy+bh*0.18,Math.max(3,fw*0.04));
+  A.cloth=avgColor(src,cx-fw*0.7,chinY+fw*0.9,Math.max(3,fw*0.06));
+
+  // ----- ลายบนอกเสื้อ -----
+  const sx=cx-fw*0.85, sw=fw*1.7, sy=chinY+fw*0.9, sh=fw*1.6;
+  const pw=200, ph=Math.round(pw*sh/sw);
+  const pc=document.createElement("canvas"); pc.width=pw; pc.height=ph;
+  const pg=pc.getContext("2d");
+  pg.drawImage(src,sx,sy,sw,sh,0,0,pw,ph);
+  featherMask(pg,pw,ph,0.7);
+  A.shirt=pc;
+  return found;
+}
+function toCanvas(img){
+  const iw=img.naturalWidth||img.width, ih=img.naturalHeight||img.height;
+  const sc=Math.min(1,1000/Math.max(iw,ih));
+  const c=document.createElement("canvas"); c.width=Math.round(iw*sc); c.height=Math.round(ih*sc);
+  c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+  return c;
+}
+async function useSource(canvas,save=true){
+  setStatus("กำลังสร้างอวาตาร์จากรูปของคุณ...");
+  const found=await buildAvatar(canvas);
+  if(save){ try{ localStorage.setItem("avatarPhoto",canvas.toDataURL("image/jpeg",0.85)); }catch(e){} }
+  setStatus(found?"สร้างอวาตาร์เสร็จแล้ว!":"หาใบหน้าในรูปไม่เจอ ลองใช้รูปที่เห็นหน้าชัดๆ หรือถ่ายใหม่");
+}
+$("photoIn").onchange=async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  try{
+    const url=URL.createObjectURL(f), img=new Image(); img.src=url; await img.decode();
+    const c=toCanvas(img); URL.revokeObjectURL(url);
+    await useSource(c);
+  }catch(err){ console.error(err); setStatus("เปิดรูปไม่สำเร็จ: "+err.message); }
+  e.target.value="";
+};
+$("snapBtn").onclick=async()=>{
+  if(!video.videoWidth) return;
+  const c=document.createElement("canvas"); c.width=video.videoWidth; c.height=video.videoHeight;
+  c.getContext("2d").drawImage(video,0,0);      // เฟรมดิบ (ไม่กลับซ้าย-ขวา) เหมือนรูปถ่ายทั่วไป
+  await useSource(toCanvas(c));
+};
+$("pantsCol").oninput=e=>{A.pants=e.target.value;};
+$("useShirt").onchange=e=>{A.useShirt=e.target.checked;};
+// โหลดรูปที่เคยบันทึกไว้
+(async()=>{
+  const d=localStorage.getItem("avatarPhoto"); if(!d) return;
+  try{ const img=new Image(); img.src=d; await img.decode(); await useSource(toCanvas(img),false); }catch(e){ console.warn(e); }
+})();
+
+/* =====================================================
+   วาดอวาตาร์ 2D ตามโครงกระดูก
+   ===================================================== */
+const avatarStage=$("avatarStage"), acv=$("avatarCv"), actx=acv.getContext("2d");
+function sizeAv(){
+  const r=avatarStage.getBoundingClientRect(), dpr=Math.min(devicePixelRatio||1,2);
+  acv.width=Math.max(2,Math.round(r.width*dpr)); acv.height=Math.max(2,Math.round(r.height*dpr));
+}
+addEventListener("resize",sizeAv); sizeAv();
+
+// พิกัด world (เมตร, กลับแกน x แบบกระจกตอนวาด)
+const DEF={0:[0,-.72],7:[.08,-.7],8:[-.08,-.7],11:[.19,-.5],12:[-.19,-.5],13:[.22,-.22],14:[-.22,-.22],15:[.23,.02],16:[-.23,.02],
+  23:[.09,0],24:[-.09,0],25:[.1,.42],26:[-.1,.42],27:[.1,.85],28:[-.1,.85],31:[.12,.9],32:[-.12,.9]};
+const sm={}; for(const [k,v] of Object.entries(DEF)) sm[k]={x:v[0],y:v[1]};
+let headRoll=0, hipBase=null, bounceM=0;
+
+function feedPose(lm,wl){
+  for(const k of Object.keys(DEF)){
+    const i=+k;
+    if(![0,7,8].includes(i) && (lm[i].visibility??1)<0.4) continue;   // มองไม่เห็น = คงท่าเดิม (เช่นนั่งอยู่ ขาไม่โผล่)
+    sm[i].x+=(wl[i].x-sm[i].x)*0.55; sm[i].y+=(wl[i].y-sm[i].y)*0.55;
+  }
+  if((lm[23].visibility??1)>0.4 && (lm[24].visibility??1)>0.4){
+    const hy=(lm[23].y+lm[24].y)/2;
+    hipBase=hipBase===null?hy:hipBase*0.99+hy*0.01;
+    const t=clamp(-(hy-hipBase)*4,-0.25,0.45);
+    bounceM+=(t-bounceM)*0.4;
+  }
+}
+
+function drawAvatar(){
+  const W=acv.width, H=acv.height; actx.clearRect(0,0,W,H);
+  const S=H/2.05, cxA=W/2, cyA=H*0.5-bounceM*S;
+  const P=i=>({x:cxA-sm[i].x*S, y:cyA+sm[i].y*S});
+  const seg=(a,b,w,col)=>{actx.strokeStyle=col;actx.lineWidth=w;actx.lineCap="round";actx.beginPath();actx.moveTo(a.x,a.y);actx.lineTo(b.x,b.y);actx.stroke();};
+  const lerp=(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
+
+  // เงาใต้เท้า
+  actx.fillStyle="rgba(0,0,0,.28)"; actx.beginPath();
+  actx.ellipse(cxA,H*0.5+0.93*S,0.38*S,0.06*S,0,0,Math.PI*2); actx.fill();
+
+  const Ls=P(11),Rs=P(12),Lh=P(23),Rh=P(24);
+  // ขา + รองเท้า
+  for(const [h,k,a,t] of [[23,25,27,31],[24,26,28,32]]){
+    seg(P(h),P(k),0.14*S,A.pants); seg(P(k),P(a),0.115*S,A.pants);
+    seg(P(a),P(t),0.075*S,"#5b5f6b");
+  }
+  // ลำตัว
+  const ex=(a,b,m)=>{const dx=a.x-b.x,dy=a.y-b.y,l=Math.hypot(dx,dy)||1;return{x:a.x+dx/l*m*S,y:a.y+dy/l*m*S};};
+  const q=[ex(Ls,Rs,0.04),ex(Rs,Ls,0.04),ex(Rh,Lh,0.025),ex(Lh,Rh,0.025)];
+  actx.fillStyle=A.cloth; actx.strokeStyle=A.cloth; actx.lineJoin="round"; actx.lineWidth=0.07*S;
+  actx.beginPath(); actx.moveTo(q[0].x,q[0].y); q.slice(1).forEach(p=>actx.lineTo(p.x,p.y)); actx.closePath(); actx.fill(); actx.stroke();
+  if(A.shirt&&A.useShirt){
+    const Mx=(Ls.x+Rs.x)/2, My=(Ls.y+Rs.y)/2, Hx=(Lh.x+Rh.x)/2, Hy=(Lh.y+Rh.y)/2;
+    actx.save();
+    actx.transform((Rs.x-Ls.x)/0.38,(Rs.y-Ls.y)/0.38,(Hx-Mx)/0.5,(Hy-My)/0.5,Mx,My);
+    const pw=0.24; actx.drawImage(A.shirt,-pw/2,0.03,pw,pw*A.shirt.height/A.shirt.width);
+    actx.restore();
+  }
+  // แขน (แขนเสื้อสั้น + ท่อนล่างสีผิว) + มือ
+  for(const [s,e,w] of [[11,13,15],[12,14,16]]){
+    const a=P(s),b=P(e),c=P(w);
+    seg(a,b,0.085*S,A.skin); seg(b,c,0.075*S,A.skin);
+    seg(a,lerp(a,b,0.55),0.11*S,A.cloth);
+    actx.fillStyle=A.skin; actx.beginPath(); actx.arc(c.x,c.y,0.048*S,0,Math.PI*2); actx.fill();
+  }
+  // คอ
+  const e7=P(7),e8=P(8),nose=P(0);
+  seg({x:(Ls.x+Rs.x)/2,y:(Ls.y+Rs.y)/2+0.01*S},{x:(e7.x+e8.x)/2,y:(e7.y+e8.y)/2+0.03*S},0.075*S,A.skin);
+  // หัว (รูปหน้าจริง) เอียงตามหู
+  const roll=clamp(Math.atan2(e8.y-e7.y,e8.x-e7.x),-0.6,0.6);
+  headRoll+=(roll-headRoll)*0.4;
+  actx.save(); actx.translate(nose.x,nose.y-0.012*S); actx.rotate(headRoll);
+  if(A.head){
+    const sc=A.headM*S/A.head.width; actx.scale(sc,sc); actx.drawImage(A.head,-A.ax,-A.ay);
+  } else {
+    actx.fillStyle=A.skin; actx.beginPath(); actx.arc(0,0,0.115*S,0,Math.PI*2); actx.fill();
+    actx.fillStyle="#222"; actx.beginPath(); actx.arc(-0.04*S,-0.02*S,0.012*S,0,Math.PI*2); actx.arc(0.04*S,-0.02*S,0.012*S,0,Math.PI*2); actx.fill();
+    actx.fillStyle="rgba(255,255,255,.85)"; actx.font=`${0.055*S}px sans-serif`; actx.textAlign="center";
+    actx.fillText("อัปโหลดรูปของคุณ",0,-0.17*S);
+  }
+  actx.restore();
+}
+(function avatarLoop(){ drawAvatar(); requestAnimationFrame(avatarLoop); })();
+
+/* =====================================================
+   จับท่าทาง + ตรวจจับการเต้น
+   ===================================================== */
+const video=$("video"), canvas=$("overlay"), ctx=canvas.getContext("2d");
+let landmarker=null, running=false, drawer=null;
+let lastVideoTime=-1, lastDetect=performance.now();
+let prevRel=null, energy=0;
+const sparkE=[];
+const D={ dancing:false, above:0, below:0, total:0, streak:0, best:0, rounds:0 };
+
+setInterval(()=>{$("clock").textContent=new Date().toLocaleTimeString("th-TH",{hour12:false});},250);
+$("thr").oninput=()=>{$("thrVal").textContent=(+$("thr").value).toFixed(2);};
+
+$("camBtn").onclick=async()=>{
+  $("camBtn").disabled=true;
+  try{
+    setStatus("กำลังโหลดโมเดล AI...");
+    if(!landmarker){
+      const fs=await getFS();
+      const opts=delegate=>({baseOptions:{
+        modelAssetPath:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+        delegate},runningMode:"VIDEO",numPoses:1});
+      try{ landmarker=await PoseLandmarker.createFromOptions(fs,opts("GPU")); }
+      catch(e){ landmarker=await PoseLandmarker.createFromOptions(fs,opts("CPU")); }
+    }
+    setStatus("กำลังเปิดกล้อง...");
+    const stream=await navigator.mediaDevices.getUserMedia({video:{width:1280,height:720,facingMode:"user"},audio:false});
+    video.srcObject=stream;
+    await new Promise(r=>video.onloadedmetadata=r);
+    await video.play();
+    canvas.width=video.videoWidth; canvas.height=video.videoHeight;
+    $("stage").style.aspectRatio=`${video.videoWidth}/${video.videoHeight}`;
+    drawer=new DrawingUtils(ctx);
+    running=true; $("resetBtn").disabled=false; $("saveBtn").disabled=false; $("snapBtn").disabled=false;
+    setStatus("พร้อมแล้ว! เริ่มเต้นได้เลย (กด \"ถ่ายรูปจากกล้อง\" ถ้าอยากใช้หน้าตอนนี้เป็นอวาตาร์)");
+    lastDetect=performance.now();
+    requestAnimationFrame(loop);
+  }catch(e){
+    console.error(e);
+    setStatus("เกิดข้อผิดพลาด: "+e.message+" (ต้องเปิดผ่าน https หรือ localhost และอนุญาตกล้อง)");
+    $("camBtn").disabled=false;
+  }
+};
+$("resetBtn").onclick=()=>{ Object.assign(D,{dancing:false,above:0,below:0,total:0,streak:0,best:0,rounds:0}); updateUI(); };
+$("saveBtn").onclick=()=>{
+  if(D.total<1) return setStatus("ยังไม่มีเวลาเต้นให้บันทึก");
+  saveHistory({t:new Date().toISOString(),total:+D.total.toFixed(1),best:+Math.max(D.best,D.streak).toFixed(1),rounds:D.rounds});
+  setStatus("บันทึกผลแล้ว");
+};
+
+const E_JOINTS=[13,14,15,16,25,26,27,28];
+function computeEnergy(lm,dt){
+  const asp=video.videoWidth/video.videoHeight;
+  const pt=i=>({x:lm[i].x*asp,y:lm[i].y});
+  const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+  const hip=mid(pt(23),pt(24)), sh=mid(pt(11),pt(12));
+  const torso=Math.max(0.05,Math.hypot(sh.x-hip.x,sh.y-hip.y));
+  const rel=E_JOINTS.map(i=>{const p=pt(i);return{x:(p.x-hip.x)/torso,y:(p.y-hip.y)/torso};});
+  let e=0;
+  if(prevRel&&dt>0){
+    let s=0; rel.forEach((r,i)=>{s+=Math.min(8,Math.hypot(r.x-prevRel[i].x,r.y-prevRel[i].y)/dt);});
+    e=s/rel.length;
+  }
+  prevRel=rel; return e;
+}
+function updateDance(dt,hasPerson){
+  const thr=+$("thr").value;
+  if(hasPerson&&energy>=thr){D.above+=dt;D.below=0;} else {D.below+=dt;D.above=0;}
+  if(!D.dancing&&D.above>=0.4){D.dancing=true;D.streak=0;D.rounds++;}
+  if(D.dancing&&D.below>=1.2){D.dancing=false;D.best=Math.max(D.best,D.streak);}
+  if(D.dancing){D.total+=dt;D.streak+=dt;}
+}
+function updateUI(){
+  $("bigTime").textContent=fmtMS(D.total);
+  $("bigWords").textContent="เต้นมาแล้ว "+fmtWords(D.total);
+  $("sTotal").textContent=fmtWords(D.total);
+  $("sStreak").textContent=fmtWords(D.dancing?D.streak:0);
+  $("sBest").textContent=fmtWords(Math.max(D.best,D.streak));
+  $("sRounds").textContent=D.rounds;
+  $("sEnergy").textContent=energy.toFixed(2);
+  $("energyBar").style.width=clamp(energy/2*100,0,100)+"%";
+  $("danceChip").textContent=D.dancing?"กำลังเต้น!":"ยังไม่เต้น";
+  $("danceChip").classList.toggle("on",D.dancing);
+}
+
+function loop(){
+  if(!running) return;
+  const now=performance.now();
+  if(video.currentTime!==lastVideoTime){
+    lastVideoTime=video.currentTime;
+    const dt=Math.min((now-lastDetect)/1000,0.2); lastDetect=now;
+    const res=landmarker.detectForVideo(video,now);
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    const lm=res.landmarks&&res.landmarks[0], wl=res.worldLandmarks&&res.worldLandmarks[0];
+    if(lm&&wl){
+      const col=D.dancing?"#22c55e":"#f59e0b";
+      drawer.drawConnectors(lm,PoseLandmarker.POSE_CONNECTIONS,{color:col,lineWidth:4});
+      drawer.drawLandmarks(lm,{color:"#fff",fillColor:col,radius:3});
+      energy=energy*0.8+computeEnergy(lm,dt)*0.2;
+      feedPose(lm,wl);
+      updateDance(dt,true);
+    } else {
+      prevRel=null; energy*=0.8; updateDance(dt,false);
+    }
+    sparkE.push(energy); updateUI(); drawSpark();
+  }
+  requestAnimationFrame(loop);
+}
+
+function drawSpark(){
+  const c=$("spark"),g=c.getContext("2d"),W=c.width,H=c.height,N=400,MAX=2;
+  while(sparkE.length>N) sparkE.shift();
+  g.clearRect(0,0,W,H);
+  const ty=H-clamp(+$("thr").value/MAX,0,1)*(H-4)-2;
+  g.strokeStyle="#4b5675"; g.beginPath(); g.moveTo(0,ty); g.lineTo(W,ty); g.stroke();
+  g.beginPath(); g.strokeStyle="#f59e0b"; g.lineWidth=2;
+  sparkE.forEach((v,i)=>{const x=i/(N-1)*W,y=H-clamp(v/MAX,0,1)*(H-4)-2; i?g.lineTo(x,y):g.moveTo(x,y);});
+  g.stroke();
+}
+
+function saveHistory(item){
+  const h=JSON.parse(localStorage.getItem("danceHistory")||"[]"); h.unshift(item);
+  localStorage.setItem("danceHistory",JSON.stringify(h.slice(0,20))); renderHistory();
+}
+function renderHistory(){
+  const h=JSON.parse(localStorage.getItem("danceHistory")||"[]"), ul=$("history");
+  ul.innerHTML=h.length?"":'<li class="small">ยังไม่มีประวัติ</li>';
+  h.slice(0,10).forEach(x=>{
+    const li=document.createElement("li");
+    li.innerHTML=`<span><b>${fmtWords(x.total)}</b> <span class="small">(${x.rounds} รอบ)</span></span><span class="small">${new Date(x.t).toLocaleString("th-TH",{hour12:false})}</span>`;
+    ul.appendChild(li);
+  });
+}
+renderHistory(); updateUI();
+</script>
+</body>
+</html>
